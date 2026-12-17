@@ -15,6 +15,7 @@ import { Mime } from "../mime.js"
 import { Plugin } from "../plugin/service.js"
 import { PluginHooks } from "../plugin/hooks.js"
 import { Skill } from "../skill.js"
+import { SkillRouter } from "../skill/router.js"
 import { SessionBlob } from "./blob.js"
 import { AttachmentError, SkillNotFoundError } from "./error.js"
 import { SessionStored } from "./stored.js"
@@ -65,7 +66,27 @@ export const materialize = Effect.fn("SessionPrompt.materialize")(function* (
   const files = input.files
     ? yield* Effect.forEach(input.files, (file) => materializeAttachment(file, options.stage), { concurrency: 8 })
     : undefined
-  const requested = input.skills
+  // Focus Code: when no skill was explicitly selected and a decider key is
+  // configured, route the task to at most one skill (see skill/router.ts).
+  // Any failure leaves the prompt unchanged.
+  const routed = input.skills?.length
+    ? undefined
+    : yield* Effect.gen(function* () {
+        if (!process.env.OPENROUTER_API_KEY || process.env.FOCUSCODE_SKILL_ROUTER === "off") return undefined
+        const skillService = yield* Skill.Service
+        const skills = (yield* skillService.list()).filter(
+          (skill) => skill.description !== undefined && skill.autoinvoke !== false,
+        )
+        if (skills.length === 0) return undefined
+        const decision = yield* Effect.promise(() =>
+          SkillRouter.route(
+            input.text,
+            skills.map((skill) => ({ id: skill.id, name: skill.name, description: skill.description })),
+          ),
+        )
+        return decision.skillID ? [{ id: Skill.ID.make(decision.skillID), mention: undefined }] : undefined
+      }).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
+  const requested = input.skills?.length ? input.skills : routed
   const selected = yield* Effect.gen(function* () {
     if (!requested?.length) return undefined
     const fs = yield* FSUtil.Service

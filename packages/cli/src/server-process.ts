@@ -130,6 +130,11 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
               truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE) ||
               truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE_SKILLS)
             ),
+            // Focus Code: .agents skills get the same kill switch as .claude skills.
+            agents: !(
+              truthy(process.env.OPENCODE_DISABLE_AGENTS_SKILLS) ||
+              truthy(process.env.FOCUSCODE_DISABLE_AGENTS_SKILLS)
+            ),
             file: process.env.OPENCODE_CONFIG,
             content: process.env.OPENCODE_CONFIG_CONTENT,
           },
